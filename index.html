@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23c8202e'/%3E%3Ctext x='50' y='70' font-size='58' text-anchor='middle' fill='%23fff8ec' font-family='serif'%3E%E5%89%AA%3C/text%3E%3C/svg%3E" />
+  <title>折剪团花 · 折叠剪纸工作台</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-seal" aria-hidden="true">剪</span>
+        <div class="brand-text">
+          <h1>折剪团花</h1>
+          <p>折叠剪纸工作台 · 学徒先看展开效果，再下剪</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="btn btn-ghost" type="button" @click="loadDemo('safe')">载入安全样例</button>
+        <button class="btn btn-risk" type="button" @click="loadDemo('risk')">载入风险样例</button>
+        <button class="btn btn-primary" type="button" @click="exportPng">导出展开图 PNG</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- 左：控制面板 -->
+      <aside class="controls">
+        <section class="card">
+          <h2><span class="step-no">1</span>折叠设置</h2>
+          <div class="seg" role="tablist">
+            <button type="button" :class="{ on: cfg.family === 'half' }" @click="setFamily('half')">对折</button>
+            <button type="button" :class="{ on: cfg.family === 'round' }" @click="setFamily('round')">团花</button>
+          </div>
+
+          <template v-if="cfg.family === 'half'">
+            <label class="field-label">对折次数（每次层数翻倍）</label>
+            <div class="seg seg-3">
+              <button v-for="k in [1, 2, 3]" :key="k" type="button"
+                      :class="{ on: cfg.k === k }" @click="setHalfK(k)">{{ k }} 次 · {{ Math.pow(2, k) }} 层</button>
+            </div>
+            <p class="hint">{{ preset.desc }}</p>
+          </template>
+
+          <template v-else>
+            <label class="field-label">团花份数 —— 折射线夹角必须整份均分</label>
+            <div class="seg seg-5">
+              <button v-for="n in [4, 6, 8, 10, 12]" :key="n" type="button"
+                      :class="{ on: cfg.N === n }" @click="setRoundN(n)">{{ n }} 份</button>
+            </div>
+            <div class="angle-row">
+              <svg class="fan-diagram" viewBox="0 0 120 120" aria-hidden="true">
+                <circle :cx="fanDiagram.cx" :cy="fanDiagram.cy" r="47" fill="none"
+                        stroke="#e0cfa6" stroke-width="1.2" stroke-dasharray="3 3" />
+                <path :d="fanDiagram.wedge" fill="rgba(200,32,46,0.16)" stroke="#c8202e" stroke-width="1.4" />
+                <line v-for="(r, i) in fanDiagram.rays" :key="i"
+                      :x1="fanDiagram.cx" :y1="fanDiagram.cy" :x2="r.x2" :y2="r.y2"
+                      stroke="#c9a24b" stroke-width="1.1" />
+                <circle :cx="fanDiagram.cx" :cy="fanDiagram.cy" r="2.6" fill="#a31626" />
+              </svg>
+              <div class="angle-text">
+                <div>每份夹角 <b>{{ preset.angleDeg }}°</b></div>
+                <div class="formula">360° ÷ {{ cfg.N }} = {{ preset.angleDeg }}°</div>
+                <div class="hint">N 条折射线严格均分整圆，展开即 {{ cfg.N }} 瓣对称团花</div>
+              </div>
+            </div>
+          </template>
+        </section>
+
+        <section class="card">
+          <h2><span class="step-no">2</span>最小留边（安全值）</h2>
+          <div class="margin-readout">
+            <span class="big">8</span><span class="unit">mm</span>
+            <span class="margin-note">纸宽 200mm 的 4%</span>
+          </div>
+          <p class="hint">
+            剪口距折边不足 8mm 时，折脊处连续纤维会被剪断，展开后纸片容易散成多片。
+            黄色半透明带即留边保护区，画笔进入该带会被标记为“留边不足”。
+          </p>
+          <label class="check"><input type="checkbox" v-model="ui.showMargin" /> 在折叠图上显示留边保护区</label>
+          <label class="check"><input type="checkbox" v-model="ui.showCreases" /> 在展开图上显示折痕/等分线</label>
+        </section>
+
+        <section class="card">
+          <h2><span class="step-no">3</span>下剪方式</h2>
+          <div class="seg seg-2">
+            <button type="button" :class="{ on: tool === 'yang' }" @click="tool = 'yang'">阳刻 · 刻线</button>
+            <button type="button" :class="{ on: tool === 'yin' }" @click="tool = 'yin'">阴刻 · 镂空</button>
+          </div>
+          <p class="hint" v-if="tool === 'yang'">
+            阳刻：沿手绘路径剪断，保留线稿骨架，剪口为开放刻线；所有副本按折法镜像复刻。
+          </p>
+          <p class="hint" v-else>
+            阴刻：在纸片上画闭合轮廓，松手后自动闭合并挖去轮廓内纸面，展开成对称镂空孔洞。
+          </p>
+          <div class="btn-row">
+            <button class="btn btn-small" type="button" @click="undo" :disabled="!strokes.length">撤销一笔</button>
+            <button class="btn btn-small" type="button" @click="redo" :disabled="!redoStack.length">重做</button>
+            <button class="btn btn-small btn-warn" type="button" @click="clearAll" :disabled="!strokes.length">清空画布</button>
+          </div>
+          <p class="hint kbd-hint">快捷键：Ctrl/⌘ + Z 撤销，Ctrl/⌘ + Shift + Z 重做</p>
+        </section>
+
+        <section class="card card-check">
+          <h2><span class="step-no">4</span>安全检查结果</h2>
+          <div v-if="issueCount === 0" class="ok-box">✓ 尚未发现风险：留边、阴阳刻、切断连通均通过</div>
+          <ul class="issue-list" v-else>
+            <li v-for="it in issues.danger" :key="it.key" class="issue issue-danger" @click="focusStroke(it.strokeId)">
+              <span class="dot"></span>
+              <div><b>剪断风险（已标红）</b>：第 {{ it.no }} 笔{{ it.typeLabel }}展开后形成贯穿切断线，
+                整幅纸将分离为 {{ it.parts }} 个大片。点击可在画布中定位该笔。</div>
+            </li>
+            <li v-for="it in issues.margin" :key="it.key" class="issue issue-margin" @click="focusStroke(it.strokeId)">
+              <span class="dot"></span>
+              <div><b>留边不足</b>：第 {{ it.no }} 笔距折边最近仅 <b>{{ it.minDist }} mm</b>，
+                小于安全留边 8mm，展开后有散片风险。</div>
+            </li>
+            <li v-for="it in issues.conflict" :key="it.key" class="issue issue-conflict">
+              <span class="dot"></span>
+              <div><b>阴刻 / 阳刻混用</b>：阳刻第 {{ it.aNo }} 笔与阴刻第 {{ it.bNo }} 笔
+                在展开图上间距仅 {{ it.dist }} mm（容差 2.5mm），同一处不得两种刻法混用。</div>
+            </li>
+          </ul>
+        </section>
+      </aside>
+
+      <!-- 中：折叠纸片绘制 -->
+      <section class="stage">
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <h3>折叠后的小纸片 <span class="tag">{{ preset.name }}</span></h3>
+            <span class="head-hint">在红纸上按住拖拽下剪</span>
+          </div>
+          <div class="canvas-wrap fold-wrap">
+            <canvas ref="foldCanvas" aria-label="折叠后的小纸片：按住并拖拽绘制剪口"
+                    @pointerdown="onDown" @pointermove="onMove"
+                    @pointerup="onUp" @pointercancel="onUp"></canvas>
+          </div>
+          <div class="legend">
+            <span><i class="lg-fold"></i>折边</span>
+            <span><i class="lg-margin"></i>8mm 留边保护区</span>
+            <span><i class="lg-yang"></i>阳刻剪口</span>
+            <span><i class="lg-yin"></i>阴刻镂空</span>
+            <span><i class="lg-danger"></i>剪断风险</span>
+            <span><i class="lg-conflict"></i>阴阳混用</span>
+          </div>
+          <p class="canvas-tip">
+            金虚线是折痕，黄色带是安全留边；选「阴刻」时请画一个闭合圈。绘制过程中右侧展开图与检查结果实时更新。
+          </p>
+        </div>
+      </section>
+
+      <!-- 右：展开预览 -->
+      <section class="stage">
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <h3>展开后的整幅图样 <span class="tag tag-live">实时同步</span></h3>
+            <div class="stat-chips">
+              <span>{{ preset.layers }} 层副本</span>
+              <span>{{ strokeCount }} 笔剪口</span>
+              <span :class="hasDanger ? 'chip chip-red' : 'chip chip-ok'">{{ hasDanger ? '存在剪断风险' : '无切断风险' }}</span>
+            </div>
+          </div>
+          <div class="canvas-wrap preview-wrap">
+            <canvas ref="previewCanvas" aria-label="展开后的整幅剪纸图样实时预览"></canvas>
+            <div v-if="hasDanger" class="danger-banner">⚠ 红色剪口会把展开图样剪断成多片，请修改后再下剪</div>
+          </div>
+          <div class="legend">
+            <span><i class="lg-cut"></i>剪口（挖空）</span>
+            <span><i class="lg-crease"></i>折痕/等分线</span>
+            <span><i class="lg-danger"></i>剪断标红</span>
+            <span><i class="lg-margin"></i>留边告警</span>
+            <span><i class="lg-conflict"></i>混用告警</span>
+          </div>
+          <p class="canvas-tip">
+            右侧按折法把每一笔对称复刻到整张 200×200mm 红纸；红色叠加线即连通性分析判定的切断位置。
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>
+        模型说明：对折 1/2/3 次分别产生 2/4/8 个镜像层位；团花 N 份以纸中心为顶点严格按 360°÷N
+        均分扇形，手风琴折叠产生 N 个交替镜像副本。安全检查三项：① 每笔采样点到折边距离 ≥ 8mm
+        （取纸宽 4%，折脊纤维与层间咬合的保守留量）；② 展开剪口栅格化（0.5mm/格）后做连通分量分析，
+        若某剪口两侧分属面积 ≥ 200mm² 的不同纸片即判定“剪断”并在两视图标红；③ 阴刻闭合轮廓与阳刻刻线
+        在全部展开副本上做线段距离检测，≤ 2.5mm 即判为同处混用并标紫。
+      </p>
+    </footer>
+  </div>
+
+  <script src="vendor/vue.global.prod.js"></script>
+  <script src="src/geometry.js"></script>
+  <script src="src/render.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "zhejian-tuanhua",
+  "version": "1.0.0",
+  "private": true,
+  "description": "折剪团花 · 折叠剪纸 Vue 工作台：选折法/份数、在折叠纸片上画剪口、右侧实时展开预览，并做留边/剪断/阴阳混用安全检查",
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "test": "node test/geometry.test.js",
+    "smoke": "node test/browser-smoke.mjs",
+    "mobile": "node test/mobile-check.mjs",
+    "standalone": "node scripts/build-standalone.mjs"
+  },
+  "keywords": ["paper-cutting", "vue", "canvas", "fold", "团花"],
+  "license": "MIT"
+}
